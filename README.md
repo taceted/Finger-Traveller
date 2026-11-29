@@ -2,7 +2,7 @@
 
 A left-hand warm-up for violin and viola by Zac Johnston.
 
-**Students:** open the page at **https://fingers.thatviolinguy.com.au**
+**Students:** open the page at **https://fingertraveller.thatviolinguy.com.au**
 
 The page:
 - shows each level as a path down the strings (E → A → D → G) and back up
@@ -23,5 +23,6 @@ The page:
 **Variations:** separate bows, slur 2/3/4, hooked bows, change position, long-short / short-long, change fingers by string.
 
 ## Updating the page
-Everything is in `index.html`. Edit it, commit, and push: GitHub Pages republishes within a minute or two.
+Everything is in `index.html`. Edit it, commit, and push: Cloudflare (Workers, set up via `wrangler.jsonc`) republishes within a minute or two.
 Change the `VERSION` line near the top of the script so students can tell which copy they have.
+To update the printable chart, replace `Finger_Traveller.pdf` (keep the same file name).
