@@ -105,6 +105,12 @@
   .stf .ac.bar{stroke-width:2.4}
   .stf .cl{fill:none;stroke:#14213d;stroke-width:1.7;stroke-linecap:round}
   .stf g.on .hd{fill:var(--c)} .stf g.on .hd.open{fill:var(--c)} .stf g.on .ac{stroke:var(--c)} .stf g.on .st{stroke:var(--c)}
+  .lvgrid{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:start}
+  .vf{position:sticky;top:70px;background:var(--cbg);border-radius:10px;padding:6px 0 4px;text-align:center}
+  .vf svg{width:64px;height:auto;display:block}
+  .vf-lbl{font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);line-height:1.1;margin-bottom:2px}
+  .vf-pos{font-size:.62rem;font-weight:800;color:var(--c);margin-bottom:2px}
+  .vf g.on circle{fill:var(--c);stroke:var(--c)} .vf g.on text{fill:#fff}
   .turn{grid-column:1/-1;text-align:right;color:var(--c);font-weight:900;font-size:1.1rem;line-height:1;margin:-2px 6px -2px 0}
   .whole .tile .fing{font-size:1rem;letter-spacing:.02em}
   .bridgelv .tile .fing{letter-spacing:0}
@@ -143,6 +149,9 @@
     .whole .tile .fing{font-size:.95rem}
     .path{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
     .tile::before{display:none}
+    .lvgrid{grid-template-columns:44px 1fr;gap:8px}
+    .vf svg{width:44px}
+    .vf{top:8px}
     .path.bridgelv{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
     .bridgelv .tile .fing{font-size:.8rem}
     .bridgelv .tile .names{display:none}
@@ -224,7 +233,7 @@
 <script>
 (() => {
 "use strict";
-const VERSION = "v1.13 · 2 Dec 2026";
+const VERSION = "v1.14 · 2 Dec 2026";
 // Snapshot of the page before any script changes it, so "Download" always saves a clean, working copy.
 const PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 
@@ -396,6 +405,61 @@ let collapsed = new Set();
 try{ collapsed = new Set(JSON.parse(localStorage.getItem("ft-collapsed")||"[]")); }catch(e){}
 const saveFolds = () => { try{ localStorage.setItem("ft-collapsed", JSON.stringify([...collapsed])); }catch(e){} };
 
+/* ---------- Vertical hand-frame diagram (nut at top, fingers going down) ---------- */
+function frameFingers(L, st){
+  // returns {f: semitones} for the fingers to draw, plus which are in use
+  if(L.kind==="pair"){
+    if(L.id==="1" && st.byString){ const o={0:0}; for(const f of [1,2,3,4]) o[f]=PAIRS[`${f}-0`][st.w][f]; return {semis:o, used:[0,1,2,3,4]}; }
+    const P = PAIRS[st.opt][st.w], fs = st.opt.split("-").map(Number), o = {0:0};
+    for(const f of fs) if(f) o[f]=P[f];
+    // ghost the other fingers in a natural frame (0-2-4-5-7), nudged so they never cross the chosen ones
+    const DEF = FRAMES.high2.s;
+    for(const f of [1,2,3,4]) if(!(f in o)){
+      const below = Math.max(...[0,1,2,3].filter(g=>g<f && g in o).map(g=>o[g]));
+      const aboveList = [2,3,4].filter(g=>g>f && g in o).map(g=>o[g]);
+      const above = aboveList.length ? Math.min(...aboveList) : 99;
+      o[f] = Math.min(Math.max(DEF[f], below+1), above-1);
+    }
+    return {semis:o, used:fs};
+  }
+  const F = FRAMES[st.frame].s, o = {}; [0,1,2,3,4].forEach(f=>o[f]=F[f]);
+  let used = L.kind==="bridge" ? st.opt.split("-").map(Number) : L.fingers;
+  if(L.id==="4" && st.open===false) used = used.filter(f=>f!==0);
+  return {semis:o, used};
+}
+function vframe(L, st){
+  const {semis, used} = frameFingers(L, st), sp = 22, top = 22, x = 30, gap = (st.pos||1)>1 ? 14 : 0;
+  const y = v => top + v*sp + (v>0 ? gap : 0), maxS = Math.max(7, ...Object.values(semis)), H = y(maxS) + 22;  // same length every level
+  let svg = `<svg viewBox="0 0 64 ${H}" aria-label="Hand frame">`;
+  const pos = st.pos || 1;
+  if(pos===1){
+    svg += `<line x1="${x}" y1="${top-12}" x2="${x}" y2="${H-4}" stroke="#14213d" stroke-width="2"/>`;
+    svg += `<line x1="${x-14}" y1="${top-12}" x2="${x+14}" y2="${top-12}" stroke="#14213d" stroke-width="4"/>`;  // nut
+  } else {
+    // higher positions: no nut — dotted string up top, a break between the open string and the hand
+    const brk = y(0) + 15;
+    svg += `<line x1="${x}" y1="${top-14}" x2="${x}" y2="${brk-4}" stroke="#14213d" stroke-width="2" stroke-dasharray="2 3"/>`;
+    svg += `<line x1="${x}" y1="${brk+4}" x2="${x}" y2="${H-4}" stroke="#14213d" stroke-width="2"/>`;
+    svg += `<path d="M${x-7} ${brk-1} l14 -5 M${x-7} ${brk+5} l14 -5" stroke="#14213d" stroke-width="1.6"/>`;
+  }
+  // mark semitone neighbours (close pairs) with a red bracket on the right
+  const fs = Object.keys(semis).map(Number).sort((a,b)=>semis[a]-semis[b]);
+  for(let k=1;k<fs.length;k++){
+    const a=fs[k-1], b=fs[k];
+    if(semis[b]-semis[a]===1 && used.includes(a) && used.includes(b))
+      svg += `<polyline points="${x+15},${y(semis[a])} ${x+24},${(y(semis[a])+y(semis[b]))/2} ${x+15},${y(semis[b])}" fill="none" stroke="var(--red)" stroke-width="2.5"/>`;
+  }
+  for(const f of fs){
+    const yy = y(semis[f]), faint = !used.includes(f);
+    // ghost fingers: solid white disc (hides the string behind) with a faint outline and number
+    const fo = faint ? ' stroke-opacity=".25"' : "", to = faint ? ' fill-opacity=".3"' : "";
+    svg += `<g data-f="${f}" class="${faint?"ghost":""}"><circle cx="${x}" cy="${yy}" r="10" fill="#fff" stroke="#14213d" stroke-width="2"${fo}/>`
+         + `<text x="${x}" y="${yy+5}" text-anchor="middle" font-weight="800" font-size="14" fill="#14213d"${to}>${f}</text></g>`;
+  }
+  const posLbl = (st.pos||1)>1 ? `<div class="vf-pos">${st.pos}${["st","nd","rd","th"][st.pos-1]} pos</div>` : "";
+  return `<div class="vf-lbl">Hand<br>frame</div>${posLbl}` + svg + `</svg>`;
+}
+
 /* ---------- Rendering ---------- */
 const $ = (s, r=document) => r.querySelector(s);
 const h = (tag, attrs={}, html="") => { const e=document.createElement(tag); for(const k in attrs) e.setAttribute(k,attrs[k]); e.innerHTML=html; return e; };
@@ -481,21 +545,10 @@ function render(){
         g.append(h("div",{class:"tile"+(i%per===0?" first":""),"data-step":i},
           `<div class="str">${str}</div><div class="box"><div class="fing">${fing}</div>${showNames?`<div class="names">${nm}</div>`:""}${showStaff?`<div class="stf">${staff(s.notes)}</div>`:""}</div>`));
       });
-      body.append(g);
-    if(L.kind!=="pair"){
-      const F = FRAMES[st.frame];
-      // spacing reflects distance: close pair drawn nearer
-      const pos = F.s.map(v=>30 + v*(370/7));
-      let svg = `<svg viewBox="0 0 430 60" aria-label="Hand frame: fingers ${F.label}">
-        <line x1="10" y1="38" x2="420" y2="38" stroke="#14213d" stroke-width="2.5"/>
-        <line x1="10" y1="28" x2="10" y2="48" stroke="#14213d" stroke-width="2.5"/><line x1="420" y1="28" x2="420" y2="48" stroke="#14213d" stroke-width="2.5"/>`;
-      const [a,b] = F.close, mx=(pos[a]+pos[b])/2;
-      svg += `<polyline points="${pos[a]},20 ${mx},6 ${pos[b]},20" fill="none" stroke="var(--red)" stroke-width="3"/>`;
-      const noOpen = L.id==="4" && st.open===false;
-      pos.forEach((x,f)=>svg+=`<circle${noOpen&&f===0?' opacity=".25"':""} cx="${x}" cy="38" r="15" fill="#fff" stroke="#14213d" stroke-width="2.5"/><text${noOpen&&f===0?' opacity=".25"':""} x="${x}" y="44" text-anchor="middle" font-weight="800" font-size="17" fill="#14213d">${f}</text>`);
-      svg += `</svg>`;
-      body.append(h("div",{class:"frame"},`<span class="lbl">Same frame</span>${svg}`));
-    }
+      const grid = h("div",{class:"lvgrid"});
+      grid.append(h("div",{class:"vf"}, vframe(L, st)), g);
+      body.append(grid);
+
     main.append(sec);
   }
 }
@@ -568,6 +621,7 @@ function play(id){
           sec.querySelectorAll(".active").forEach(e=>e.classList.remove("active"));
           sec.querySelectorAll(".on").forEach(e=>e.classList.remove("on"));
           tile.classList.add("active"); tile.querySelectorAll(`[data-n="${j}"]`).forEach(e=>e.classList.add("on"));
+          [].concat(nn).forEach(q=>sec.querySelectorAll(`.vf [data-f="${q.f}"]`).forEach(e=>e.classList.add("on")));
         });
         t+=dd; n++; return;
       }
@@ -581,6 +635,7 @@ function play(id){
         sec.querySelectorAll(".active").forEach(e=>e.classList.remove("active"));
         sec.querySelectorAll(".on").forEach(e=>e.classList.remove("on"));
         tile.classList.add("active"); tile.querySelectorAll(`[data-n="${j}"]`).forEach(e=>e.classList.add("on"));
+          [].concat(nn).forEach(q=>sec.querySelectorAll(`.vf [data-f="${q.f}"]`).forEach(e=>e.classList.add("on")));
       });
       t+=d; n++;
     });
