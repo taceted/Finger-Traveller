@@ -233,7 +233,7 @@
 <script>
 (() => {
 "use strict";
-const VERSION = "v1.14 · 2 Dec 2026";
+const VERSION = "v1.15 · 2 Dec 2026";
 // Snapshot of the page before any script changes it, so "Download" always saves a clean, working copy.
 const PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 
@@ -433,8 +433,9 @@ function vframe(L, st){
   let svg = `<svg viewBox="0 0 64 ${H}" aria-label="Hand frame">`;
   const pos = st.pos || 1;
   if(pos===1){
-    svg += `<line x1="${x}" y1="${top-12}" x2="${x}" y2="${H-4}" stroke="#14213d" stroke-width="2"/>`;
-    svg += `<line x1="${x-14}" y1="${top-12}" x2="${x+14}" y2="${top-12}" stroke="#14213d" stroke-width="4"/>`;  // nut
+    // the open string sits on the nut: the nut line runs through the 0
+    svg += `<line x1="${x}" y1="${y(0)}" x2="${x}" y2="${H-4}" stroke="#14213d" stroke-width="2"/>`;
+    svg += `<line x1="${x-20}" y1="${y(0)}" x2="${x+20}" y2="${y(0)}" stroke="#14213d" stroke-width="4"/>`;  // nut
   } else {
     // higher positions: no nut — dotted string up top, a break between the open string and the hand
     const brk = y(0) + 15;
