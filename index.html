@@ -233,7 +233,7 @@
 <script>
 (() => {
 "use strict";
-const VERSION = "v1.15 · 2 Dec 2026";
+const VERSION = "v1.16 · 2 Dec 2026";
 // Snapshot of the page before any script changes it, so "Download" always saves a clean, working copy.
 const PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 
@@ -300,11 +300,11 @@ const LEVELS = [
   {id:"1", title:"Finger + Open", c:"teal", kind:"pair", opts:["1-0","2-0","3-0","4-0"]},
   {id:"2", title:"Two Fingers",   c:"red",  kind:"pair", opts:["1-2","2-3","3-4","1-3","2-4","1-4"]},
   {id:"2A",title:"Double-stop Bridge", c:"purple", kind:"bridge", opts:["1-2","2-3","3-4","2-1","3-2","4-3"]},
-  {id:"3", title:"Add the Open",  c:"blue", kind:"frame", fingers:[2,1,0]},
+  {id:"3", title:"Add the Open",  c:"blue", kind:"pair", opts:["1-2","2-3","3-4","1-3","2-4","1-4"], addOpen:true},
   {id:"4", title:"Whole Hand",    c:"green",kind:"frame", fingers:[4,3,2,1,0], whole:true},
 ];
 const state = {inst:"violin", tempo:72, variation:"separate",
-  lv:{"1":{opt:"1-0",w:"close",byString:false,pos:1},"2":{opt:"1-2",w:"close",pos:1},"2A":{opt:"1-2",frame:"high2",pos:1},"3":{frame:"high2",pos:1},"4":{frame:"high2",pos:1,open:true}}};
+  lv:{"1":{opt:"1-0",w:"close",byString:false,pos:1},"2":{opt:"1-2",w:"close",pos:1},"2A":{opt:"1-2",frame:"high2",pos:1},"3":{opt:"1-2",w:"close",pos:1},"4":{frame:"high2",pos:1,open:true}}};
 
 // Build the step list for a level: each step = {si: string index, notes:[...], dbl?}
 function steps(L){
@@ -318,6 +318,7 @@ function steps(L){
         if(L.id==="1" && st.byString) key = `${si+1}-0`;   // E:1-0, A:2-0, D:3-0, G:4-0
         const P = PAIRS[key][st.w];
         let fs = key.split("-").map(Number).sort((a,b)=>b-a);  // high finger first on the way down
+        if(L.addOpen) fs.push(0);                               // Level 3: e.g. 2-1-0
         if(!dir) fs.reverse();
         out.push({si, dir, notes: fs.map(f=>note(strs[si], f, f?P[f]:0, st.pos))});
       }
@@ -420,7 +421,7 @@ function frameFingers(L, st){
       const above = aboveList.length ? Math.min(...aboveList) : 99;
       o[f] = Math.min(Math.max(DEF[f], below+1), above-1);
     }
-    return {semis:o, used:fs};
+    return {semis:o, used: L.addOpen ? [...fs, 0] : fs};
   }
   const F = FRAMES[st.frame].s, o = {}; [0,1,2,3,4].forEach(f=>o[f]=F[f]);
   let used = L.kind==="bridge" ? st.opt.split("-").map(Number) : L.fingers;
@@ -491,11 +492,13 @@ function render(){
     body.append(opts);
     if(L.kind==="pair"){
       const chips = h("div",{class:"chips",role:"group","aria-label":"Finger combination"});
-      for(const o of L.opts) chips.append(h("button",{class:"chip","data-set":`${L.id}|opt|${o}`,"aria-pressed":String(st.opt===o && !st.byString)},o));
+      const chipLabel = o => L.addOpen ? o.split("-").reverse().join("-") + "-0" : o;   // Level 3 shows 2-1-0 etc.
+      for(const o of L.opts) chips.append(h("button",{class:"chip","data-set":`${L.id}|opt|${o}`,"aria-pressed":String(st.opt===o && !st.byString)},chipLabel(o)));
       const cw = h("div",{class:"seg",role:"group","aria-label":"Close or wide"});
       for(const w of ["close","wide"]) cw.append(h("button",{"data-set":`${L.id}|w|${w}`,"aria-pressed":String(st.w===w)},w[0].toUpperCase()+w.slice(1)));
       opts.append(chips, cw);
-      const first = steps(L)[0].notes;
+      let first = steps(L)[0].notes;
+      if(L.addOpen) first = first.filter(n=>n.f>0);   // name the interval between the two fingers
       const iv = st.byString ? "a different interval on each string" : intervalName(first[0], first[first.length-1]);
       opts.append(h("span",{class:"interval"},iv));
       if(L.id==="1"){
@@ -705,7 +708,7 @@ $("#spin").addEventListener("click", ()=>{
   const L = pick(LEVELS), V = pick(VARS.filter(v=>v.id!=="bystring"));
   let what = "";
   if(L.kind==="bridge"){ const o=pick(L.opts); state.lv[L.id].opt=o; what=`fingers ${o.replace("-"," → ")}`; }
-  else if(L.kind==="pair"){ const o=pick(L.opts), w=pick(["close","wide"]); state.lv[L.id].opt=o; state.lv[L.id].w=w; if(L.id==="1") state.lv["1"].byString=false; what=`${o}, ${w}`; }
+  else if(L.kind==="pair"){ const o=pick(L.opts), w=pick(["close","wide"]); state.lv[L.id].opt=o; state.lv[L.id].w=w; if(L.id==="1") state.lv["1"].byString=false; what=`${L.addOpen ? o.split("-").reverse().join("-")+"-0" : o}, ${w}`; }
   else { const k=pick(Object.keys(FRAMES)); state.lv[L.id].frame=k; what=`frame ${FRAMES[k].label}`; }
   state.variation = V.id;
   const pos = pick([1,1,2,3,4]); state.lv[L.id].pos = pos;
