@@ -142,6 +142,27 @@
 
   .print-only{display:none}
 
+  /* Floating tuner */
+  .tuner{position:fixed;right:14px;bottom:14px;z-index:30;width:220px;background:#fff;border:2px solid var(--ink);border-radius:14px;
+    box-shadow:0 8px 28px rgba(20,33,61,.18);padding:10px 12px;font-size:.85rem}
+  .tuner[hidden]{display:none}
+  .tn-head{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .tn-head b{flex:1;font-size:1rem}
+  .tn-head select{font:inherit;font-size:.8rem;border:1px solid #c9cfdc;border-radius:6px;padding:1px 2px}
+  .tn-hz{color:var(--muted);font-size:.75rem}
+  .tn-x{border:0;background:none;font-size:1.3rem;line-height:1;padding:0 2px;color:var(--muted)}
+  .tn-start{width:100%;border:0;background:var(--ink);color:#fff;border-radius:999px;padding:7px;font-weight:800}
+  .tn-live{text-align:center}
+  .tn-note{font-size:2.2rem;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+  .tn-note.ok{color:var(--green)}
+  .tn-meter{width:100%;height:auto;display:block}
+  .tn-cents{font-weight:700;color:var(--muted);font-size:.8rem;min-height:1.2em}
+  .tn-ref{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #e2e5ee}
+  #tnStrings{display:flex;gap:4px;flex:1;justify-content:flex-end}
+  .tn-ref button{border:1.5px solid #c9cfdc;background:#fff;border-radius:7px;font-weight:800;padding:3px 0;width:32px}
+  .tn-ref button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  @media (max-width:600px){ .tuner{left:10px;right:10px;width:auto;bottom:10px} }
+
   @media (max-width:600px){
     .controls{position:static}
     .seg{flex-wrap:wrap;border-radius:12px}
@@ -197,6 +218,7 @@
     <div class="ctl toggle"><input type="checkbox" id="names" checked><label for="names">Note names</label></div>
     <div class="ctl toggle"><input type="checkbox" id="notation" checked><label for="notation">Show notation</label></div>
     <div class="tools">
+      <button class="btn" id="tunerBtn" title="Show a tuner that stays on screen">🎯 Tuner</button>
       <button class="btn" id="dl" title="Save this page to use offline">⬇ Download</button>
       <a class="btn" id="pdf" href="https://fingertraveller.thatviolinguy.com.au/Finger_Traveller.pdf" target="_blank" rel="noopener" title="Open the printable A4 chart">🖨 Printable chart (PDF)</a>
     </div>
@@ -230,10 +252,31 @@
   </footer>
 </div>
 
+<aside id="tuner" class="tuner no-print" hidden aria-label="Tuner">
+  <div class="tn-head">
+    <b>Tuner</b>
+    <select id="tnRef" aria-label="Reference pitch A4"><option>440</option><option>441</option><option>442</option></select><span class="tn-hz">Hz</span>
+    <button class="tn-x" id="tnClose" aria-label="Close tuner">×</button>
+  </div>
+  <button class="tn-start" id="tnStart">🎤 Start listening</button>
+  <div class="tn-live" hidden>
+    <div class="tn-note" id="tnNote">–</div>
+    <svg class="tn-meter" viewBox="0 0 200 46" aria-hidden="true">
+      <rect x="88" y="6" width="24" height="26" rx="3" fill="#e3f5ea"/>
+            <line x1="100" y1="4" x2="100" y2="34" stroke="#1f9d55" stroke-width="1.5"/>
+      <line x1="10" y1="34" x2="190" y2="34" stroke="#c9cfdc" stroke-width="1.5"/>
+      <text x="10" y="44" font-size="8" fill="#5b6478">−50</text><text x="100" y="44" font-size="8" fill="#5b6478" text-anchor="middle">0</text><text x="190" y="44" font-size="8" fill="#5b6478" text-anchor="end">+50</text>
+      <line id="tnNeedle" x1="100" y1="2" x2="100" y2="34" stroke="#14213d" stroke-width="3" stroke-linecap="round" opacity="0"/>
+    </svg>
+    <div class="tn-cents" id="tnCents">Play a note</div>
+  </div>
+  <div class="tn-ref"><span class="sub">Play</span><span id="tnStrings"></span></div>
+</aside>
+
 <script>
 (() => {
 "use strict";
-const VERSION = "v1.16 · 2 Dec 2026";
+const VERSION = "v1.17 · 4 Dec 2026";
 // Snapshot of the page before any script changes it, so "Download" always saves a clean, working copy.
 const PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 
@@ -577,7 +620,7 @@ function renderVars(){
 /* ---------- Audio ---------- */
 let ctx=null, playing=null, timers=[], bus=null;  // bus = one volume control per playback, cut on Stop
 function audio(){ if(!ctx) ctx = new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==="suspended") ctx.resume(); return ctx; }
-const hz = m => 440*Math.pow(2,(m-69)/12);
+const hz = m => (+(document.getElementById("tnRef")||{value:440}).value || 440)*Math.pow(2,(m-69)/12);
 function tone(m, t, dur, legato){
   const a=audio(), o1=a.createOscillator(), o2=a.createOscillator(), f=a.createBiquadFilter(), g=a.createGain();
   const vib=a.createOscillator(), vg=a.createGain();
@@ -724,6 +767,80 @@ for(const id of ["notation","names"]){
   try{ const v = localStorage.getItem("ft-"+id); if(v!==null) $("#"+id).checked = v==="1"; }catch(e){}
   $("#"+id).addEventListener("change", e=>{ try{ localStorage.setItem("ft-"+id, e.target.checked?"1":"0"); }catch(_){} });
 }
+/* ---------- Tuner: microphone pitch detection + reference tones ---------- */
+const NOTE_NAMES = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+let tnStream=null, tnSrc=null, tnAn=null, tnRAF=0, tnHist=[], refOsc=null;
+const a4 = () => +$("#tnRef").value;
+function detectPitch(buf, sr){
+  // autocorrelation with parabolic interpolation (works well for bowed strings)
+  let rms=0; for(const v of buf) rms+=v*v; rms=Math.sqrt(rms/buf.length); if(rms<0.012) return -1;
+  let r1=0, r2=buf.length-1; const th=0.2;
+  for(let i=0;i<buf.length/2;i++) if(Math.abs(buf[i])<th){ r1=i; break; }
+  for(let i=1;i<buf.length/2;i++) if(Math.abs(buf[buf.length-i])<th){ r2=buf.length-i; break; }
+  const b = buf.slice(r1,r2), n=b.length, c=new Float32Array(n);
+  for(let i=0;i<n;i++) for(let j=0;j<n-i;j++) c[i]+=b[j]*b[j+i];
+  let d=0; while(d<n-1 && c[d]>c[d+1]) d++;
+  let maxv=-1, T=-1; for(let i=d;i<n;i++) if(c[i]>maxv){ maxv=c[i]; T=i; }
+  if(T<=0 || T>=n-1) return -1;
+  const x1=c[T-1], x2=c[T], x3=c[T+1], a=(x1+x3-2*x2)/2, bb=(x3-x1)/2;
+  if(a) T = T - bb/(2*a);
+  return sr/T;
+}
+function tnLoop(){
+  const buf = new Float32Array(tnAn.fftSize); tnAn.getFloatTimeDomainData(buf);
+  const f = detectPitch(buf, ctx.sampleRate);
+  if(f>60 && f<4200){
+    tnHist.push(f); if(tnHist.length>5) tnHist.shift();
+    const med = [...tnHist].sort((x,y)=>x-y)[Math.floor(tnHist.length/2)];
+    const m = 69 + 12*Math.log2(med/a4()), r = Math.round(m), cents = Math.round((m-r)*100);
+    const nm = NOTE_NAMES[((r%12)+12)%12] + (Math.floor(r/12)-1), ok = Math.abs(cents)<=5;
+    $("#tnNote").textContent = nm; $("#tnNote").classList.toggle("ok", ok);
+    const nd = $("#tnNeedle"), x = 100 + Math.max(-50,Math.min(50,cents))*1.8;
+    nd.setAttribute("x1",x); nd.setAttribute("x2",x); nd.setAttribute("opacity","1");
+    nd.setAttribute("stroke", ok ? "var(--green)" : "#14213d");
+    $("#tnCents").textContent = ok ? "In tune" : (cents>0 ? `${cents} cents sharp` : `${-cents} cents flat`);
+  } else { tnHist=[]; $("#tnNeedle").setAttribute("opacity",".25"); }
+  tnRAF = setTimeout(tnLoop, 50);   // 20 checks a second is plenty
+}
+async function tnStart(){
+  try{
+    const a = audio();
+    tnStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    tnSrc = a.createMediaStreamSource(tnStream); tnAn = a.createAnalyser(); tnAn.fftSize = 2048; tnSrc.connect(tnAn);
+    $(".tn-start").hidden = true; $(".tn-live").hidden = false; tnLoop();
+  }catch(e){
+    $(".tn-start").textContent = "Microphone not available — check browser permission";
+  }
+}
+function tnStop(){
+  clearTimeout(tnRAF); tnRAF=0;
+  if(tnStream){ tnStream.getTracks().forEach(t=>t.stop()); tnStream=null; }
+  if(tnSrc){ tnSrc.disconnect(); tnSrc=null; }
+  $(".tn-start").hidden = false; $(".tn-start").textContent = "🎤 Start listening"; $(".tn-live").hidden = true;
+  refStop();
+}
+function refStop(){ if(refOsc){ try{ refOsc.g.gain.setTargetAtTime(0, ctx.currentTime, .05); refOsc.o.stop(ctx.currentTime+.3); }catch(e){} refOsc=null; }
+  document.querySelectorAll(".tn-ref button").forEach(b=>b.classList.remove("on")); }
+function refPlay(midi, btn){
+  const wasOn = btn.classList.contains("on"); refStop(); if(wasOn) return;
+  const a = audio(), o = a.createOscillator(), g = a.createGain(), f = a.createBiquadFilter();
+  o.type="sawtooth"; o.frequency.value = a4()*Math.pow(2,(midi-69)/12); f.type="lowpass"; f.frequency.value=1800;
+  g.gain.setValueAtTime(0,a.currentTime); g.gain.setTargetAtTime(.08,a.currentTime,.05);
+  o.connect(f); f.connect(g); g.connect(a.destination); o.start();
+  refOsc = {o,g}; btn.classList.add("on");
+}
+function tnStrings(){
+  const box = $("#tnStrings"); box.innerHTML="";
+  [...INSTRUMENTS[state.inst].strings].reverse().forEach(st=>{
+    const b = h("button",{title:`Play open ${st.n} (A=${a4()})`}, st.n); b.onclick=()=>refPlay(st.m, b); box.append(b);
+  });
+}
+$("#tunerBtn").addEventListener("click", ()=>{ const t=$("#tuner"); t.hidden=!t.hidden; if(t.hidden) tnStop(); else tnStrings(); });
+$("#tnClose").addEventListener("click", ()=>{ $("#tuner").hidden=true; tnStop(); });
+$("#tnStart").addEventListener("click", tnStart);
+$("#tnRef").addEventListener("change", ()=>{ refStop(); tnStrings(); });
+$("#inst").addEventListener("click", ()=>{ if(!$("#tuner").hidden){ refStop(); tnStrings(); } });
+
 $("#ver").textContent = VERSION;
 render(); renderVars();
 })();
